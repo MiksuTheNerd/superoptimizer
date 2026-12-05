@@ -18,7 +18,7 @@
 #include <chrono>
 
 
-#define PROGRAM_MAX_SIZE 12
+#define PROGRAM_MAX_SIZE 13
 #define MEMORY_SIZE 10
 #define EXECUTE_LIMIT 150
 
@@ -134,7 +134,8 @@ void generateProgram(unsigned int d) {
 		// 2 and 3 represent + and -, and 4 and 5 represent [ and ]),
 		// pairing can be checked by XORing this op and previous op
 		// and if they only differ by the last bit, they are a pair.
-		if ((prevOp^op) == 1) continue;
+		// However there's an exception: ][ which is not a useless op
+		if (((prevOp^op) == 1) && op!=OP_JMP_FWD) continue;
 
 		if (op==OP_JMP_FWD) {
 			jumpForwardIndexes[bracketsOpened++]=d;
