@@ -55,6 +55,8 @@ program_t currentProgram={};
 // store programs that are found to achieve the given goal
 std::vector<program_t> foundPrograms;
 
+bool programStaysWithinLimits = true;
+
 bool runProgram(
 	uint8_t (&memory)[MEMORY_SIZE], 
 	program_t &program
@@ -84,7 +86,10 @@ bool runProgram(
 
 	// return true if the program stayed within the safe limits,
 	// otherwise false
-	return (dataIndex < MEMORY_SIZE && executedOps < EXECUTE_LIMIT);
+	bool passed = (dataIndex < MEMORY_SIZE && executedOps < EXECUTE_LIMIT);
+	
+	programStaysWithinLimits = programStaysWithinLimits && passed;
+	return passed;
 }
 
 bool programAchievesGoal(unsigned int d) {
@@ -94,7 +99,7 @@ bool programAchievesGoal(unsigned int d) {
 	tell whether this candidate program,
 	stored in currentProgram achieves the
 	goal, and return true if it does, 
-	otherwise false
+	otherwise false.
 	*------------------------------------*/
 	uint8_t m[MEMORY_SIZE]={0};
 	runProgram(m, currentProgram);
@@ -129,9 +134,7 @@ void generateProgram(unsigned int d) {
 		// 2 and 3 represent + and -, and 4 and 5 represent [ and ]),
 		// pairing can be checked by XORing this op and previous op
 		// and if they only differ by the last bit, they are a pair.
-		// However ][ is also a pair but it is not useless, so it needs
-		// to be excluded from the pair search
-		if (((prevOp^op) == 1) && (op!=OP_JMP_BCK)) continue;
+		if ((prevOp^op) == 1) continue;
 
 		if (op==OP_JMP_FWD) {
 			jumpForwardIndexes[bracketsOpened++]=d;
@@ -150,11 +153,20 @@ void generateProgram(unsigned int d) {
 		// meaning that they have an equal amount of [ and ]
 		// instructions
 		if (bracketsOpened==bracketsClosed) {
-			if (programAchievesGoal(d)) {
+			programStaysWithinLimits=true;
+			// programAchievesGoal calls runProgram 
+			// which changes programStaysWithinLimits
+			if (programAchievesGoal(d)&&programStaysWithinLimits) {
 				foundPrograms.push_back(currentProgram);
 			}
 		}
-		generateProgram(d+1);
+		
+		// if the program causes an infinte (or too long) loop or
+		// accesses memory outisde of bounds, discard this program
+		if (programStaysWithinLimits) {
+			generateProgram(d+1);
+			programStaysWithinLimits=true;
+		}
 
 		// reverse effects of [ and ] instructions before returning,
 		// ensuring that the program is in the state it was before
