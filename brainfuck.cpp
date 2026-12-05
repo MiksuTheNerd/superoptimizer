@@ -22,11 +22,12 @@
 struct instruction {
 	uint8_t opcode;
 	uint8_t jmp;
-}
+};
 
-#define program_t instruction[PROGRAM_MAX_SIZE];
-
-#define memory_t uint8_t[MEMORY_SIZE]
+struct program_t {
+	instruction ops[PROGRAM_MAX_SIZE]={};
+	unsigned int length = 0;
+};
 
 #define OP_COUNT 6
 #define OP_INC_PTR 0
@@ -46,28 +47,32 @@ unsigned int bracketsOpened = 0;
 unsigned int bracketsClosed = 0;
 
 
-program_t currentProgram = {};
+program_t currentProgram={};
 
+std::vector<program_t> foundPrograms;
 
-bool runProgram(unsigned int programLength, memory_t &memory, program_t &program) {
+bool runProgram(
+	uint8_t (&memory)[MEMORY_SIZE], 
+	program_t &program
+) {
 	unsigned int dataIndex = 0;
 	unsigned int programIndex = 0;
 	unsigned int executedOps = 0;
 
 	while (
-		programIndex < programLength
+		programIndex < program.length
 		&& dataIndex < MEMORY_SIZE 
 		&& executedOps < EXECUTE_LIMIT
 	) {
 		executedOps++;
 
-		switch (program[programIndex].opcode) {
+		switch (program.ops[programIndex].opcode) {
 			case OP_INC_PTR: dataIndex++; break;
 			case OP_DEC_PTR: dataIndex--; break;
 			case OP_INC_VAL: memory[dataIndex]++; break;
 			case OP_DEC_VAL: memory[dataIndex]--; break;
-			case OP_JMP_FWD: if (memory[dataIndex]==0) {programIndex = program[programIndex].jmp;} break;
-			case OP_JMP_FWD: if (memory[dataIndex]!=0) {programIndex = program[programIndex].jmp;} break;
+			case OP_JMP_FWD: if (memory[dataIndex]==0) {programIndex = program.ops[programIndex].jmp;} break;
+			case OP_JMP_BCK: if (memory[dataIndex]!=0) {programIndex = program.ops[programIndex].jmp;} break;
 		}
 		programIndex++;
 		
@@ -87,64 +92,64 @@ bool programAchievesGoal(unsigned int d) {
 	goal, and return true if it does, 
 	otherwise false
 	*------------------------------------*/
-	runProgram(d, {}, currentProgram);
+	uint8_t m[MEMORY_SIZE]={0};
+	runProgram(m, currentProgram);
 
 	return false;
 }
 
-int generateProgram(unsigned int d, uint8_t op) {
-
-	currentProgram[d].opcode=op;
-
-
-	// if there's more [ instructions to match than it is possible
-	// to match with ] instructions in the remaining space,
-	// the program can never reach a valid state, so the generation
-	// shouldn't be continued
-	if (PROGRAM_MAX_SIZE - d < bracketsOpened-bracketsClosed && op!=OP_JMP_BCK) {
-		return;
-	}
-
-	if (op==OP_JMP_FWD) {
-		jumpForwardIndexes[bracketsOpened++]=d;
-	}
-	else if (op==OP_JMP_BCK) {
-		// can't close a bracket if there's none open
-		if (bracketsOpened==bracketsClosed) return;
-
-		// find the matching [ and set it's jmp to this ]
-		currentProgram[d].jmp=jumpForwardIndexes[bracketsClosed++];
-		currentProgram[currentProgram[d].jmp].jmp = d;
-
-	}
-
-	// run programs which aren syntaxically correct,
-	// meaning that they have an equal amount of [ and ]
-	// instructions
-	if (bracketsOpened==bracketsClosed) {
-		if (programAchievesGoal(d)) {
-			foundPrograms.push_back({d, currentProgram});
-		}
-	}
-
-	// if the program is not at max length, continue it
-	if (d<PROGRAM_MAX_SIZE) {
-		for (unsigned int i = 0; i < OP_COUNT; i++) {
-			generateProgram(d+1, i);
-		}
-	}
-
-	// reverse effects of [ and ] instructions before returning,
-	// ensuring that the program is in the state it was before
-	// testing this instruction
-	if (op==OP_JMP_FWD) {
-		bracketsOpened--;
-	}else if (op==OP_JMP_BCK){
-		bracketsClosed--;
-	}
+void generateProgram(unsigned int d) {
+	// stop searching longer programs when 
+	// program is at max size
+	if (d==PROGRAM_MAX_SIZE) return;
 	
+	for (uint8_t op = 0; op < OP_COUNT; op++) {
+		currentProgram.ops[d].opcode=op;
+
+		// if there's more [ instructions to match than it is possible
+		// to match with ] instructions in the remaining space,
+		// the program can never reach a valid state, so the generation
+		// shouldn't be continued
+		if (PROGRAM_MAX_SIZE - d < bracketsOpened-bracketsClosed && op!=OP_JMP_BCK) {
+			continue;
+		}
+
+		if (op==OP_JMP_FWD) {
+			jumpForwardIndexes[bracketsOpened++]=d;
+		}
+		else if (op==OP_JMP_BCK) {
+			// can't close a bracket if there's none open
+			if (bracketsOpened==bracketsClosed) continue;
+
+			// find the matching [ and set it's jmp to this ]
+			currentProgram.ops[d].jmp=jumpForwardIndexes[bracketsClosed++];
+			currentProgram.ops[currentProgram.ops[d].jmp].jmp = d;
+
+		}
+
+		// run programs which aren syntaxically correct,
+		// meaning that they have an equal amount of [ and ]
+		// instructions
+		if (bracketsOpened==bracketsClosed) {
+			if (programAchievesGoal(d)) {
+				foundPrograms.push_back(currentProgram);
+			}
+		}
+		generateProgram(d+1);
+
+		// reverse effects of [ and ] instructions before returning,
+		// ensuring that the program is in the state it was before
+		// testing this instruction
+		if (op==OP_JMP_FWD) {
+			bracketsOpened--;
+		}else if (op==OP_JMP_BCK){
+			bracketsClosed--;
+		}
+		
+	}
 }
 
 int main() {
+	generateProgram(0);
 	return 0;
 }
