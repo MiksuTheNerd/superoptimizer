@@ -15,8 +15,10 @@
 */
 #include <vector>
 #include <iostream>
+#include <chrono>
 
-#define PROGRAM_MAX_SIZE 10
+
+#define PROGRAM_MAX_SIZE 12
 #define MEMORY_SIZE 10
 #define EXECUTE_LIMIT 150
 
@@ -165,9 +167,18 @@ void printProgram(program_t &p) {
 }
 
 int main() {
+	auto startTime = std::chrono::high_resolution_clock::now();
 	generateProgram(0);
-	for (auto p : foundPrograms) {
+	auto endTime = std::chrono::high_resolution_clock::now();
+
+	auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
+
+	/*for (auto p : foundPrograms) {
 		printProgram(p);
-	}
+	}*/
+	std::cout<<"----------------Stats----------------\n"
+		<<"Time taken: " << duration.count() << " ms\n"
+		<<"Solutions found: "<<foundPrograms.size()
+		<<"\nProgram max size: "<< PROGRAM_MAX_SIZE<<std::endl;
 	return 0;
 }
