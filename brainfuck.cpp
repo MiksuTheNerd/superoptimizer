@@ -110,6 +110,8 @@ void generateProgram(unsigned int d) {
 	// program is at max size
 	if (d==PROGRAM_MAX_SIZE) return;
 	currentProgram.length=d;
+
+	uint8_t prevOp = d==0?OP_COUNT:currentProgram.ops[d-1].opcode;
 	
 	for (uint8_t op = 0; op < OP_COUNT; op++) {
 		currentProgram.ops[d].opcode=op;
@@ -121,6 +123,15 @@ void generateProgram(unsigned int d) {
 		if (PROGRAM_MAX_SIZE - d < bracketsOpened-bracketsClosed && op!=OP_JMP_BCK) {
 			continue;
 		}
+
+		// prevent simple useless ops such as "+-", "<>" or "[]"
+		// since op codes are paired (0 and 1 represent > and <,
+		// 2 and 3 represent + and -, and 4 and 5 represent [ and ]),
+		// pairing can be checked by XORing this op and previous op
+		// and if they only differ by the last bit, they are a pair.
+		// However ][ is also a pair but it is not useless, so it needs
+		// to be excluded from the pair search
+		if (((prevOp^op) == 1) && (op!=OP_JMP_BCK)) continue;
 
 		if (op==OP_JMP_FWD) {
 			jumpForwardIndexes[bracketsOpened++]=d;
