@@ -14,6 +14,7 @@
 
 */
 #include <vector>
+#include <iostream>
 
 #define PROGRAM_MAX_SIZE 10
 #define MEMORY_SIZE 10
@@ -49,6 +50,7 @@ unsigned int bracketsClosed = 0;
 
 program_t currentProgram={};
 
+// store programs that are found to achieve the given goal
 std::vector<program_t> foundPrograms;
 
 bool runProgram(
@@ -95,6 +97,9 @@ bool programAchievesGoal(unsigned int d) {
 	uint8_t m[MEMORY_SIZE]={0};
 	runProgram(m, currentProgram);
 
+	// all programs that make memory[0]=3 pass
+	if (m[0]==3) return true;
+
 	return false;
 }
 
@@ -102,6 +107,7 @@ void generateProgram(unsigned int d) {
 	// stop searching longer programs when 
 	// program is at max size
 	if (d==PROGRAM_MAX_SIZE) return;
+	currentProgram.length=d;
 	
 	for (uint8_t op = 0; op < OP_COUNT; op++) {
 		currentProgram.ops[d].opcode=op;
@@ -147,9 +153,21 @@ void generateProgram(unsigned int d) {
 		}
 		
 	}
+	currentProgram.length=d;
+}
+
+void printProgram(program_t &p) {
+	std::string r="";
+	for (unsigned int i = 0; i < p.length; i++) {
+		r+="><+-[]"[p.ops[i].opcode];
+	}
+	std::cout<<r<<std::endl;
 }
 
 int main() {
 	generateProgram(0);
+	for (auto p : foundPrograms) {
+		printProgram(p);
+	}
 	return 0;
 }
