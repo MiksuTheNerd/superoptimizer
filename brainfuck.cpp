@@ -18,7 +18,7 @@
 #include <chrono>
 
 
-#define PROGRAM_MAX_SIZE 13
+#define PROGRAM_MAX_SIZE 14
 #define MEMORY_SIZE 10
 #define EXECUTE_LIMIT 150
 
@@ -57,6 +57,14 @@ std::vector<program_t> foundPrograms;
 
 bool programStaysWithinLimits = true;
 
+void printProgram(program_t &p) {
+	std::string r="";
+	for (unsigned int i = 0; i < p.length; i++) {
+		r+="><+-[]"[p.ops[i].opcode];
+	}
+	std::cout<<r<<std::endl;
+}
+
 bool runProgram(
 	uint8_t (&memory)[MEMORY_SIZE], 
 	program_t &program
@@ -92,7 +100,24 @@ bool runProgram(
 	return passed;
 }
 
-bool programAchievesGoal(unsigned int d) {
+void validateProgram() {
+	unsigned int a = 0;
+	unsigned int b = 0;
+	std::cout<<"Next program length: "<<currentProgram.length<<std::endl;
+	for (unsigned int i = 0; i<currentProgram.length; i++) {
+		if (currentProgram.ops[i].opcode==OP_JMP_FWD) a++;
+		else if (currentProgram.ops[i].opcode==OP_JMP_BCK) b++;
+	}
+	if (a!=bracketsOpened || b!=bracketsClosed) {
+		std::cout<<"Malformed program:";
+		printProgram(currentProgram);
+		std::cout<<"             real     expected\n"
+				 <<"opened       "<<a<<"    "<<bracketsOpened<<"\n"
+				 <<"closed       "<<b<<"    "<<bracketsClosed<<"\n";
+	}
+}
+
+bool programAchievesGoal() {
 	
    /*------------------------------------*
 	Validation code comes here. It should
@@ -114,7 +139,7 @@ void generateProgram(unsigned int d) {
 	// stop searching longer programs when 
 	// program is at max size
 	if (d==PROGRAM_MAX_SIZE) return;
-	currentProgram.length=d;
+	currentProgram.length=d+1;
 
 	uint8_t prevOp = d==0?OP_COUNT:currentProgram.ops[d-1].opcode;
 	
@@ -125,7 +150,7 @@ void generateProgram(unsigned int d) {
 		// to match with ] instructions in the remaining space,
 		// the program can never reach a valid state, so the generation
 		// shouldn't be continued
-		if (PROGRAM_MAX_SIZE - d < bracketsOpened-bracketsClosed && op!=OP_JMP_BCK) {
+		if (PROGRAM_MAX_SIZE - d <= bracketsOpened-bracketsClosed && op!=OP_JMP_BCK) {
 			continue;
 		}
 
@@ -149,14 +174,19 @@ void generateProgram(unsigned int d) {
 
 		}
 
-		// run programs which aren syntaxically correct,
+		// run only programs which are syntaxically correct,
 		// meaning that they have an equal amount of [ and ]
 		// instructions
 		if (bracketsOpened==bracketsClosed) {
-			programStaysWithinLimits=true;
+			// only programs that are have so far stayed within
+			// the limits get here, so don't need to explicitly
+			// set programStaysWithinLimits=true;
+			
 			// programAchievesGoal calls runProgram 
 			// which changes programStaysWithinLimits
-			if (programAchievesGoal(d)&&programStaysWithinLimits) {
+			currentProgram.length=d+1;
+			//validateProgram();
+			if (programAchievesGoal()&&programStaysWithinLimits) {
 				foundPrograms.push_back(currentProgram);
 			}
 		}
@@ -165,6 +195,7 @@ void generateProgram(unsigned int d) {
 		// accesses memory outisde of bounds, discard this program
 		if (programStaysWithinLimits) {
 			generateProgram(d+1);
+			currentProgram.length=d+1;
 			programStaysWithinLimits=true;
 		}
 
@@ -176,18 +207,10 @@ void generateProgram(unsigned int d) {
 		}else if (op==OP_JMP_BCK){
 			bracketsClosed--;
 		}
-		
 	}
-	currentProgram.length=d;
 }
 
-void printProgram(program_t &p) {
-	std::string r="";
-	for (unsigned int i = 0; i < p.length; i++) {
-		r+="><+-[]"[p.ops[i].opcode];
-	}
-	std::cout<<r<<std::endl;
-}
+
 
 int main() {
 	auto startTime = std::chrono::high_resolution_clock::now();
@@ -195,7 +218,7 @@ int main() {
 	auto endTime = std::chrono::high_resolution_clock::now();
 
 	auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
-
+	
 	/*for (auto p : foundPrograms) {
 		printProgram(p);
 	}*/
