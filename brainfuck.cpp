@@ -16,9 +16,10 @@
 #include <vector>
 #include <iostream>
 #include <chrono>
+#include <stack>
 
 
-#define PROGRAM_MAX_SIZE 14
+#define PROGRAM_MAX_SIZE 15
 #define MEMORY_SIZE 10
 #define EXECUTE_LIMIT 150
 
@@ -40,15 +41,8 @@ struct program_t {
 #define OP_JMP_FWD 4
 #define OP_JMP_BCK 5
 
-// jumpForwardIndexes, bracketsOpened and bracketsClosed 
-// are used for finding mathing [ and ] instructions
-
-// contains the indexes of [ commands
-unsigned int jumpForwardIndexes[PROGRAM_MAX_SIZE/2+1] = {0}; 
-
-unsigned int bracketsOpened = 0;
-unsigned int bracketsClosed = 0;
-
+// used for matching [ and ] instructions
+std::stack<unsigned int> jmpFwdStack;
 
 program_t currentProgram={};
 
@@ -100,23 +94,6 @@ bool runProgram(
 	return passed;
 }
 
-void validateProgram() {
-	unsigned int a = 0;
-	unsigned int b = 0;
-	std::cout<<"Next program length: "<<currentProgram.length<<std::endl;
-	for (unsigned int i = 0; i<currentProgram.length; i++) {
-		if (currentProgram.ops[i].opcode==OP_JMP_FWD) a++;
-		else if (currentProgram.ops[i].opcode==OP_JMP_BCK) b++;
-	}
-	if (a!=bracketsOpened || b!=bracketsClosed) {
-		std::cout<<"Malformed program:";
-		printProgram(currentProgram);
-		std::cout<<"             real     expected\n"
-				 <<"opened       "<<a<<"    "<<bracketsOpened<<"\n"
-				 <<"closed       "<<b<<"    "<<bracketsClosed<<"\n";
-	}
-}
-
 bool programAchievesGoal() {
 	
    /*------------------------------------*
@@ -143,17 +120,9 @@ void generateProgram(unsigned int d) {
 
 	uint8_t prevOp = d==0?OP_COUNT:currentProgram.ops[d-1].opcode;
 	
+	unsigned int lastInJmpStack;
 	for (uint8_t op = 0; op < OP_COUNT; op++) {
 		currentProgram.ops[d].opcode=op;
-
-		// if there's more [ instructions to match than it is possible
-		// to match with ] instructions in the remaining space,
-		// the program can never reach a valid state, so the generation
-		// shouldn't be continued
-		if (PROGRAM_MAX_SIZE - d <= bracketsOpened-bracketsClosed && op!=OP_JMP_BCK) {
-			continue;
-		}
-
 		// prevent simple useless ops such as "+-", "<>" or "[]"
 		// since op codes are paired (0 and 1 represent > and <,
 		// 2 and 3 represent + and -, and 4 and 5 represent [ and ]),
@@ -161,23 +130,42 @@ void generateProgram(unsigned int d) {
 		// and if they only differ by the last bit, they are a pair.
 		if ((prevOp^op) == 1) continue;
 
-		if (op==OP_JMP_FWD) {
-			jumpForwardIndexes[bracketsOpened++]=d;
-		}
-		else if (op==OP_JMP_BCK) {
-			// can't close a bracket if there's none open
-			if (bracketsOpened==bracketsClosed) continue;
 
+		if (op==OP_JMP_BCK) {
+			// can't close a bracket if there's none open
+			if (jmpFwdStack.size()==0) continue;
+			
+			lastInJmpStack = jmpFwdStack.top();
+			
 			// find the matching [ and set it's jmp to this ]
-			currentProgram.ops[d].jmp=jumpForwardIndexes[bracketsOpened - ++bracketsClosed];
+			currentProgram.ops[d].jmp=lastInJmpStack; 
+			jmpFwdStack.pop();
+			
 			currentProgram.ops[currentProgram.ops[d].jmp].jmp = d;
 
+		}else {
+			// if there's more [ instructions to match than it is possible
+			// to match with ] instructions in the remaining space,
+			// the program can never reach a valid state, so the generation
+			// shouldn't be continued
+			if (PROGRAM_MAX_SIZE - d <= jmpFwdStack.size()) {
+				continue;
+			}
+
+
+			if (op==OP_JMP_FWD) {
+				jmpFwdStack.push(d);
+			}
 		}
+
+
+
+		
 
 		// run only programs which are syntaxically correct,
 		// meaning that they have an equal amount of [ and ]
 		// instructions
-		if (bracketsOpened==bracketsClosed) {
+		if (jmpFwdStack.size()==0) {
 			// only programs that are have so far stayed within
 			// the limits get here, so don't need to explicitly
 			// set programStaysWithinLimits=true;
@@ -203,9 +191,9 @@ void generateProgram(unsigned int d) {
 		// ensuring that the program is in the state it was before
 		// testing this instruction
 		if (op==OP_JMP_FWD) {
-			bracketsOpened--;
+			jmpFwdStack.pop();
 		}else if (op==OP_JMP_BCK){
-			bracketsClosed--;
+			jmpFwdStack.push(lastInJmpStack);
 		}
 	}
 }
