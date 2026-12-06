@@ -125,15 +125,12 @@ void generateProgram(unsigned int d, uint8_t edgeBreaker=OP_COUNT, uint8_t edgeS
 	if (d==PROGRAM_MAX_SIZE) return;
 	currentProgram.length=d+1;
 
-	uint8_t edgeBreaker2 = edgeBreaker;
-	uint8_t edgeState2 = edgeState;
 
 	uint8_t prevOp = d==0?OP_COUNT+1:currentProgram.ops[d-1].opcode;
 	
 	unsigned int lastInJmpStack;
+	opsChecked+=OP_COUNT;
 	for (uint8_t op = 0; op < OP_COUNT; op++) {
-		opsChecked++;
-		currentProgram.ops[d].opcode=op;
 		// prevent simple useless ops such as "+-", "<>" or "[]"
 		// since op codes are paired (0 and 1 represent > and <,
 		// 2 and 3 represent + and -, and 4 and 5 represent [ and ]),
@@ -166,6 +163,9 @@ void generateProgram(unsigned int d, uint8_t edgeBreaker=OP_COUNT, uint8_t edgeS
 		//               | start offset (-3)  |   middle (+5)  | end offset (-2) |
 		// 
 
+		uint8_t edgeBreaker2 = edgeBreaker;
+		uint8_t edgeState2 = edgeState;
+		
 		if ((op|1) == (OP_JMP_FWD|OP_JMP_BCK)) {
 			edgeState2=NOT_BEGUN;
 		}else {
@@ -231,6 +231,7 @@ void generateProgram(unsigned int d, uint8_t edgeBreaker=OP_COUNT, uint8_t edgeS
 
 
 
+		currentProgram.ops[d].opcode=op;
 		
 
 		// run only programs which are syntaxically correct,
