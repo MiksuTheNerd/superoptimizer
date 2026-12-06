@@ -169,7 +169,7 @@ void generateProgram(unsigned int d, uint8_t edgeBreaker=OP_COUNT, uint8_t edgeS
 		if ((op|1) == (OP_JMP_FWD|OP_JMP_BCK)) {
 			edgeState2=0;
 		}else {
-			// the end offset can only contain 
+			// the end offset can only contain edgeBreaker ops
 			if (edgeState==END_OFFSET && op!=edgeBreaker) {
 				continue;
 			}
@@ -193,7 +193,7 @@ void generateProgram(unsigned int d, uint8_t edgeBreaker=OP_COUNT, uint8_t edgeS
 			// start offset is a sequence of repeating < or > ops,
 			// ending with some other op. When the end op is inserted
 			// edge middle starts
-			if (edgeState==START_OFFSET && (op^1)!=edgeBreaker )  {
+			if (edgeState==START_OFFSET && op!=edgeBreaker )  {
 				edgeState2=MIDDLE;
 			}
 
