@@ -167,38 +167,37 @@ void generateProgram(unsigned int d, uint8_t edgeBreaker=OP_COUNT, uint8_t edgeS
 		// 
 
 		if ((op|1) == (OP_JMP_FWD|OP_JMP_BCK)) {
-			edgeState2=0;
+			edgeState2=NOT_BEGUN;
 		}else {
-			// the end offset can only contain edgeBreaker ops
-			if (edgeState==END_OFFSET && op!=edgeBreaker) {
-				continue;
-			}
-			
-			// if op is a pointer moving op
-			if ((op|1) == (OP_DEC_PTR|OP_INC_PTR)) {
-			
-				// and edge begins with a < or > operation
-				if (edgeState==NOT_BEGUN) {
-					edgeBreaker2 = op^1;
-					edgeState2=START_OFFSET;
-				}
+			switch(edgeState) {
+				// the end offset can only contain edgeBreaker ops
+				case END_OFFSET:
+					if (op!=edgeBreaker) continue;
+					break;
+				
+				// an edge begins with a < or > operation
+				case NOT_BEGUN:
+					if ((op|1) == (OP_DEC_PTR|OP_INC_PTR)) {
+						edgeBreaker2 = op^1;
+						edgeState2=START_OFFSET;
+					}
+					break;
 				// the middle of the edge consists of +, - and (< or >) ops.
 				// The middle contains the < or > op that is NOT represented 
 				// by edgeBreaker, so that when edgeBreaker comes up, the middle
 				// of the edge breaks, and thus edge moves into the END_OFFSET state
-				else if (edgeState==MIDDLE && op==edgeBreaker) {
-					edgeState2=END_OFFSET;
-				}
+				case MIDDLE:
+					if ((op|1) == (OP_DEC_PTR|OP_INC_PTR) && op==edgeBreaker) {
+						edgeState2=END_OFFSET;
+					}
+					break;
+				// start offset is a sequence of repeating < or > ops,
+				// ending with some other op. When the end op is inserted
+				// edge middle starts
+				case START_OFFSET: 
+					if (op != edgeBreaker) edgeState2=MIDDLE;
+					break;
 			}
-			// start offset is a sequence of repeating < or > ops,
-			// ending with some other op. When the end op is inserted
-			// edge middle starts
-			if (edgeState==START_OFFSET && op!=edgeBreaker )  {
-				edgeState2=MIDDLE;
-			}
-
-			
-			
 		}
 		
 	
