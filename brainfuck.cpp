@@ -169,7 +169,7 @@ void generateProgram(unsigned int d) {
 			if (bracketsOpened==bracketsClosed) continue;
 
 			// find the matching [ and set it's jmp to this ]
-			currentProgram.ops[d].jmp=jumpForwardIndexes[bracketsClosed++];
+			currentProgram.ops[d].jmp=jumpForwardIndexes[bracketsOpened - ++bracketsClosed];
 			currentProgram.ops[currentProgram.ops[d].jmp].jmp = d;
 
 		}
