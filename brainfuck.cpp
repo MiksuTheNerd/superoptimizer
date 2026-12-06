@@ -21,7 +21,7 @@
 
 #define PROGRAM_MAX_SIZE 15
 #define MEMORY_SIZE 10
-#define EXECUTE_LIMIT 150
+#define EXECUTE_LIMIT 400
 
 struct instruction {
 	uint8_t opcode;
@@ -41,8 +41,15 @@ struct program_t {
 #define OP_JMP_FWD 4
 #define OP_JMP_BCK 5
 
+#define NOT_BEGUN 0
+#define START_OFFSET 1
+#define MIDDLE 2
+#define END_OFFSET 3
+
 // used for matching [ and ] instructions
 std::stack<unsigned int> jmpFwdStack;
+
+unsigned long opsChecked = 0;
 
 program_t currentProgram={};
 
@@ -106,22 +113,26 @@ bool programAchievesGoal() {
 	uint8_t m[MEMORY_SIZE]={0};
 	runProgram(m, currentProgram);
 
-	// all programs that make memory[0]=3 pass
-	if (m[0]==3) return true;
+	// all programs that make memory[0]='h' pass
+	if (m[0]=='h') return true;
 
 	return false;
 }
 
-void generateProgram(unsigned int d) {
+void generateProgram(unsigned int d, uint8_t edgeBreaker=OP_COUNT, uint8_t edgeState=NOT_BEGUN) {
 	// stop searching longer programs when 
 	// program is at max size
 	if (d==PROGRAM_MAX_SIZE) return;
 	currentProgram.length=d+1;
 
-	uint8_t prevOp = d==0?OP_COUNT:currentProgram.ops[d-1].opcode;
+	uint8_t edgeBreaker2 = edgeBreaker;
+	uint8_t edgeState2 = edgeState;
+
+	uint8_t prevOp = d==0?OP_COUNT+1:currentProgram.ops[d-1].opcode;
 	
 	unsigned int lastInJmpStack;
 	for (uint8_t op = 0; op < OP_COUNT; op++) {
+		opsChecked++;
 		currentProgram.ops[d].opcode=op;
 		// prevent simple useless ops such as "+-", "<>" or "[]"
 		// since op codes are paired (0 and 1 represent > and <,
@@ -130,6 +141,67 @@ void generateProgram(unsigned int d) {
 		// and if they only differ by the last bit, they are a pair.
 		if ((prevOp^op) == 1) continue;
 
+
+		// We know that programs >>+>>+<<<< and >>>>+<<+<< function the same,
+		// they both add 1 to memory[2] and memory[4]. This can be generalized:
+		// Only allow + and - instructions between one type of < or > after each [ or ].
+		// In other words after each [ and ] instruction, the first < or > instruction
+		// determines the direction of the edge. An edge refers to a sequence of 
+		// instructions containing + and - instructions and exactly one type 
+		// of < or > instructions per section. An edge is split into 3 sections:
+		// 1. start offset: a sequence of repeating < or > instructions matching direction
+		// 2. middle: + and - instructions between < or > instructions not matching direction
+		// 3. end offset: < or > instructions matching direction
+		//
+		// The edge can be ended anytime by a [ or ] instruction
+		// 
+		// The middle section is the only one actually doing computations, the offset sections
+		// just change the offset of the data pointer.
+		//
+		//                            state breaking/swithcing characters
+		//									|				|
+		//									V				V
+		//
+		// for example:          <<<          +   >>+>+>--->-  <        <
+		//               | start offset (-3)  |   middle (+5)  | end offset (-2) |
+		// 
+
+		if ((op|1) == (OP_JMP_FWD|OP_JMP_BCK)) {
+			edgeState2=0;
+		}else {
+			// the end offset can only contain 
+			if (edgeState==END_OFFSET && op!=edgeBreaker) {
+				continue;
+			}
+			
+			// if op is a pointer moving op
+			if ((op|1) == (OP_DEC_PTR|OP_INC_PTR)) {
+			
+				// and edge begins with a < or > operation
+				if (edgeState==NOT_BEGUN) {
+					edgeBreaker2 = op^1;
+					edgeState2=START_OFFSET;
+				}
+				// the middle of the edge consists of +, - and (< or >) ops.
+				// The middle contains the < or > op that is NOT represented 
+				// by edgeBreaker, so that when edgeBreaker comes up, the middle
+				// of the edge breaks, and thus edge moves into the END_OFFSET state
+				else if (edgeState==MIDDLE && op==edgeBreaker) {
+					edgeState2=END_OFFSET;
+				}
+			}
+			// start offset is a sequence of repeating < or > ops,
+			// ending with some other op. When the end op is inserted
+			// edge middle starts
+			if (edgeState==START_OFFSET && (op^1)!=edgeBreaker )  {
+				edgeState2=MIDDLE;
+			}
+
+			
+			
+		}
+		
+	
 
 		if (op==OP_JMP_BCK) {
 			// can't close a bracket if there's none open
@@ -182,7 +254,7 @@ void generateProgram(unsigned int d) {
 		// if the program causes an infinte (or too long) loop or
 		// accesses memory outisde of bounds, discard this program
 		if (programStaysWithinLimits) {
-			generateProgram(d+1);
+			generateProgram(d+1, edgeBreaker2, edgeState2);
 			currentProgram.length=d+1;
 			programStaysWithinLimits=true;
 		}
@@ -213,6 +285,7 @@ int main() {
 	std::cout<<"----------------Stats----------------\n"
 		<<"Time taken: " << duration.count() << " ms\n"
 		<<"Solutions found: "<<foundPrograms.size()
+		<<"\nPrograms cheked: "<<opsChecked
 		<<"\nProgram max size: "<< PROGRAM_MAX_SIZE<<std::endl;
 	return 0;
 }
