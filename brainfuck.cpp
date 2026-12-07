@@ -130,83 +130,107 @@ void generateProgram(unsigned int d, uint8_t edgeBreaker=OP_COUNT, uint8_t edgeS
 	
 	unsigned int lastInJmpStack;
 	opsChecked+=OP_COUNT;
+	
+	unsigned int allowedOps = 0xFF;
+
+	// We know that programs >>+>>+<<<< and >>>>+<<+<< function the same,
+	// they both add 1 to memory[2] and memory[4]. This can be generalized:
+	// Only allow + and - instructions between one type of < or > after each [ or ].
+	// In other words after each [ and ] instruction, the first < or > instruction
+	// determines the direction of the edge. An edge refers to a sequence of 
+	// instructions containing + and - instructions and exactly one type 
+	// of < or > instructions per section. An edge is split into 3 sections:
+	// 1. start offset: a sequence of repeating < or > instructions matching direction
+	// 2. middle: + and - instructions between < or > instructions not matching direction
+	// 3. end offset: < or > instructions matching direction
+	//
+	// The edge can be ended anytime by a [ or ] instruction
+	// 
+	// The middle section is the only one actually doing computations, the offset sections
+	// just change the offset of the data pointer.
+	//
+	//                            state breaking/swithcing characters
+	//									|				|
+	//									V				V
+	//
+	// for example:          <<<          +   >>+>+>--->-  <        <
+	//               | start offset (-3)  |   middle (+5)  | end offset (-2) |
+	
+	// on edge end allow only edgeBreaker or jumps
+	if (edgeState==END_OFFSET) allowedOps=(1<<edgeBreaker) | ((1<<OP_JMP_BCK) | (1<<OP_JMP_FWD));
+
+	// prevent simple useless ops such as "+-", "<>" or "[]"
+	// since op codes are paired (0 and 1 represent > and <,
+	// 2 and 3 represent + and -, and 4 and 5 represent [ and ]),
+	// pairing can be checked by XORing this op and previous op
+	// and if they only differ by the last bit, they are a pair.
+	allowedOps&=~(1<<(prevOp^1));
+
+	// if there's more [ instructions to match than it is possible
+	// to match with ] instructions in the remaining space,
+	// the program can never reach a valid state, so the generation
+	// shouldn't be continued
+	if (PROGRAM_MAX_SIZE - d <= jmpFwdStack.size()) {
+		allowedOps&=(1<<OP_JMP_BCK);
+	}
+
+	// can't close a bracket if there's none open
+	if (jmpFwdStack.size()==0) allowedOps&=~(1<<OP_JMP_BCK);
+
+	
+	unsigned int tmp = (edgeState << 4) | edgeState;
+	unsigned int edgeStates = (NOT_BEGUN<<(OP_JMP_FWD*4)) | (NOT_BEGUN<<(OP_JMP_BCK*4))
+								| (tmp<<8)
+								| tmp;
+	
+	switch(edgeState) {
+		// an edge begins with a < or > operation
+		case NOT_BEGUN:
+			//edgeStates[OP_DEC_PTR] = START_OFFSET;
+			//edgeStates[OP_INC_PTR] = START_OFFSET;
+			edgeStates&=0x00FFFF00;
+			edgeStates|=(START_OFFSET<<OP_DEC_PTR)|(START_OFFSET<<OP_INC_PTR);
+			break;
+		
+		// the middle of the edge consists of +, - and (< or >) ops.
+		// The middle contains the < or > op that is NOT represented 
+		// by edgeBreaker, so that when edgeBreaker comes up, the middle
+		// of the edge breaks, and thus edge moves into the END_OFFSET state
+		case MIDDLE:
+			//edgeStates[edgeBreaker] = END_OFFSET;
+			edgeStates&=~((0xF)<<(edgeBreaker*4));
+			edgeStates|=END_OFFSET<<(edgeBreaker*4);
+			break;
+			
+		// start offset is a sequence of repeating < or > ops,
+		// ending with some other op. When the end op is inserted
+		// edge middle starts
+		case START_OFFSET:
+			//for (int i = 0; i<4; i++) {
+			//	if (i!=edgeBreaker) edgeStates[i] = MIDDLE;
+			//}
+			edgeStates=(NOT_BEGUN<<(OP_JMP_BCK*4)) | (NOT_BEGUN<<(OP_JMP_FWD*4))
+								| (MIDDLE<<12) | (MIDDLE << 8) | (MIDDLE <<4)
+								| MIDDLE;
+			edgeStates&=~((0xF)<<(edgeBreaker*4));
+			edgeStates|=edgeState<<(edgeBreaker*4);
+			break;
+	}
+	
 	for (uint8_t op = 0; op < OP_COUNT; op++) {
-		// prevent simple useless ops such as "+-", "<>" or "[]"
-		// since op codes are paired (0 and 1 represent > and <,
-		// 2 and 3 represent + and -, and 4 and 5 represent [ and ]),
-		// pairing can be checked by XORing this op and previous op
-		// and if they only differ by the last bit, they are a pair.
-		if ((prevOp^op) == 1) continue;
-
-
-		// We know that programs >>+>>+<<<< and >>>>+<<+<< function the same,
-		// they both add 1 to memory[2] and memory[4]. This can be generalized:
-		// Only allow + and - instructions between one type of < or > after each [ or ].
-		// In other words after each [ and ] instruction, the first < or > instruction
-		// determines the direction of the edge. An edge refers to a sequence of 
-		// instructions containing + and - instructions and exactly one type 
-		// of < or > instructions per section. An edge is split into 3 sections:
-		// 1. start offset: a sequence of repeating < or > instructions matching direction
-		// 2. middle: + and - instructions between < or > instructions not matching direction
-		// 3. end offset: < or > instructions matching direction
-		//
-		// The edge can be ended anytime by a [ or ] instruction
-		// 
-		// The middle section is the only one actually doing computations, the offset sections
-		// just change the offset of the data pointer.
-		//
-		//                            state breaking/swithcing characters
-		//									|				|
-		//									V				V
-		//
-		// for example:          <<<          +   >>+>+>--->-  <        <
-		//               | start offset (-3)  |   middle (+5)  | end offset (-2) |
-		// 
+		if (((allowedOps>>op)&1)==0) continue; 
 
 		uint8_t edgeBreaker2 = edgeBreaker;
 		uint8_t edgeState2 = edgeState;
 
 		// if op is OP_JMP_FWD or OP_JMP_BCK
-		if (op >= OP_JMP_FWD) {
-			edgeState2=NOT_BEGUN;
-		}else {
-			switch(edgeState) {
-				// the end offset can only contain edgeBreaker ops
-				case END_OFFSET:
-					if (op!=edgeBreaker) continue;
-					break;
-				
-				// an edge begins with a < or > operation
-				case NOT_BEGUN:
-					if ((op|1) == (OP_DEC_PTR|OP_INC_PTR)) {
-						edgeBreaker2 = op^1;
-						edgeState2=START_OFFSET;
-					}
-					break;
-				// the middle of the edge consists of +, - and (< or >) ops.
-				// The middle contains the < or > op that is NOT represented 
-				// by edgeBreaker, so that when edgeBreaker comes up, the middle
-				// of the edge breaks, and thus edge moves into the END_OFFSET state
-				case MIDDLE:
-					if ((op|1) == (OP_DEC_PTR|OP_INC_PTR) && op==edgeBreaker) {
-						edgeState2=END_OFFSET;
-					}
-					break;
-				// start offset is a sequence of repeating < or > ops,
-				// ending with some other op. When the end op is inserted
-				// edge middle starts
-				case START_OFFSET: 
-					if (op != edgeBreaker) edgeState2=MIDDLE;
-					break;
-			}
-		}
-		
-	
 
-		if (op==OP_JMP_BCK) {
-			// can't close a bracket if there's none open
-			if (jmpFwdStack.size()==0) continue;
-			
+		if (edgeState==NOT_BEGUN && (op|1) == (OP_DEC_PTR|OP_INC_PTR)) {
+			edgeBreaker2 = op^1;
+		}
+		edgeState2=(edgeStates>>(op*4))&0xF;
+	
+		if (op==OP_JMP_BCK) {			
 			lastInJmpStack = jmpFwdStack.top();
 			
 			// find the matching [ and set it's jmp to this ]
@@ -215,20 +239,10 @@ void generateProgram(unsigned int d, uint8_t edgeBreaker=OP_COUNT, uint8_t edgeS
 			
 			currentProgram.ops[currentProgram.ops[d].jmp].jmp = d;
 
-		}else {
-			// if there's more [ instructions to match than it is possible
-			// to match with ] instructions in the remaining space,
-			// the program can never reach a valid state, so the generation
-			// shouldn't be continued
-			if (PROGRAM_MAX_SIZE - d <= jmpFwdStack.size()) {
-				continue;
-			}
-
-
-			if (op==OP_JMP_FWD) {
-				jmpFwdStack.push(d);
-			}
+		}else if (op==OP_JMP_FWD) {
+			jmpFwdStack.push(d);
 		}
+		
 
 
 
