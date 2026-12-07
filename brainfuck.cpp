@@ -19,7 +19,7 @@
 #include <stack>
 
 
-#define PROGRAM_MAX_SIZE 15
+#define PROGRAM_MAX_SIZE 14
 #define MEMORY_SIZE 10
 #define EXECUTE_LIMIT 400
 
@@ -165,8 +165,9 @@ void generateProgram(unsigned int d, uint8_t edgeBreaker=OP_COUNT, uint8_t edgeS
 
 		uint8_t edgeBreaker2 = edgeBreaker;
 		uint8_t edgeState2 = edgeState;
-		
-		if ((op|1) == (OP_JMP_FWD|OP_JMP_BCK)) {
+
+		// if op is OP_JMP_FWD or OP_JMP_BCK
+		if (op >= OP_JMP_FWD) {
 			edgeState2=NOT_BEGUN;
 		}else {
 			switch(edgeState) {
@@ -237,10 +238,8 @@ void generateProgram(unsigned int d, uint8_t edgeBreaker=OP_COUNT, uint8_t edgeS
 		// run only programs which are syntaxically correct,
 		// meaning that they have an equal amount of [ and ]
 		// instructions
+		programStaysWithinLimits=true;
 		if (jmpFwdStack.size()==0) {
-			// only programs that are have so far stayed within
-			// the limits get here, so don't need to explicitly
-			// set programStaysWithinLimits=true;
 			
 			// programAchievesGoal calls runProgram 
 			// which changes programStaysWithinLimits
@@ -262,10 +261,12 @@ void generateProgram(unsigned int d, uint8_t edgeBreaker=OP_COUNT, uint8_t edgeS
 		// reverse effects of [ and ] instructions before returning,
 		// ensuring that the program is in the state it was before
 		// testing this instruction
-		if (op==OP_JMP_FWD) {
-			jmpFwdStack.pop();
-		}else if (op==OP_JMP_BCK){
-			jmpFwdStack.push(lastInJmpStack);
+		if (op>=OP_JMP_FWD) {
+			if (op==OP_JMP_FWD) {
+				jmpFwdStack.pop();
+			}else {
+				jmpFwdStack.push(lastInJmpStack);
+			}
 		}
 	}
 }
@@ -279,9 +280,9 @@ int main() {
 
 	auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
 	
-	/*for (auto p : foundPrograms) {
+	for (auto p : foundPrograms) {
 		printProgram(p);
-	}*/
+	}
 	std::cout<<"----------------Stats----------------\n"
 		<<"Time taken: " << duration.count() << " ms\n"
 		<<"Solutions found: "<<foundPrograms.size()
