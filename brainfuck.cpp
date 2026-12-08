@@ -122,7 +122,10 @@ bool programAchievesGoal() {
 void generateProgram(unsigned int d, uint8_t edgeBreaker=OP_COUNT, uint8_t edgeState=NOT_BEGUN) {
 	// stop searching longer programs when 
 	// program is at max size
-	if (d==PROGRAM_MAX_SIZE) return;
+	if (d==PROGRAM_MAX_SIZE) {
+		//printProgram(currentProgram);
+		return;
+	}
 	currentProgram.length=d+1;
 
 
@@ -177,6 +180,10 @@ void generateProgram(unsigned int d, uint8_t edgeBreaker=OP_COUNT, uint8_t edgeS
 	// can't close a bracket if there's none open
 	if (jmpFwdStack.size()==0) allowedOps&=~(1<<OP_JMP_BCK);
 
+	if (d==PROGRAM_MAX_SIZE-1) {
+		allowedOps&=(1<<OP_INC_VAL) | (1<<OP_DEC_VAL) | (1<<OP_JMP_BCK);
+	}
+
 	
 	unsigned int tmp = (edgeState << 4) | edgeState;
 	unsigned int edgeStates = (NOT_BEGUN<<(OP_JMP_FWD*4)) | (NOT_BEGUN<<(OP_JMP_BCK*4))
@@ -189,7 +196,7 @@ void generateProgram(unsigned int d, uint8_t edgeBreaker=OP_COUNT, uint8_t edgeS
 			//edgeStates[OP_DEC_PTR] = START_OFFSET;
 			//edgeStates[OP_INC_PTR] = START_OFFSET;
 			edgeStates&=0x00FFFF00;
-			edgeStates|=(START_OFFSET<<OP_DEC_PTR)|(START_OFFSET<<OP_INC_PTR);
+			edgeStates|=(START_OFFSET<<(OP_DEC_PTR*4))|(START_OFFSET<<(OP_INC_PTR*4));
 			break;
 		
 		// the middle of the edge consists of +, - and (< or >) ops.
