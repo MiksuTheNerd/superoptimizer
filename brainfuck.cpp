@@ -33,6 +33,13 @@ struct program_t {
 	unsigned int length = 0;
 };
 
+struct programState {
+	unsigned int dataIndex = 0;
+	unsigned int executedOps = 0;
+	unsigned int programIndex = 0;
+	uint8_t memory[MEMORY_SIZE] = {0};
+};
+
 #define OP_COUNT 6
 #define OP_INC_PTR 0
 #define OP_DEC_PTR 1
@@ -66,42 +73,38 @@ void printProgram(program_t &p) {
 	std::cout<<r<<std::endl;
 }
 
-bool runProgram(
-	uint8_t (&memory)[MEMORY_SIZE], 
-	program_t &program
+bool runProgram( 
+	program_t &program,
+	programState &state
 ) {
-	unsigned int dataIndex = 0;
-	unsigned int programIndex = 0;
-	unsigned int executedOps = 0;
-
 	while (
-		programIndex < program.length
-		&& dataIndex < MEMORY_SIZE 
-		&& executedOps < EXECUTE_LIMIT
+		state.programIndex < program.length
+		&& state.dataIndex < MEMORY_SIZE 
+		&& state.executedOps < EXECUTE_LIMIT
 	) {
-		executedOps++;
+		state.executedOps++;
 
-		switch (program.ops[programIndex].opcode) {
-			case OP_INC_PTR: dataIndex++; break;
-			case OP_DEC_PTR: dataIndex--; break;
-			case OP_INC_VAL: memory[dataIndex]++; break;
-			case OP_DEC_VAL: memory[dataIndex]--; break;
-			case OP_JMP_FWD: if (memory[dataIndex]==0) {programIndex = program.ops[programIndex].jmp;} break;
-			case OP_JMP_BCK: if (memory[dataIndex]!=0) {programIndex = program.ops[programIndex].jmp;} break;
+		switch (program.ops[state.programIndex].opcode) {
+			case OP_INC_PTR: state.dataIndex++; break;
+			case OP_DEC_PTR: state.dataIndex--; break;
+			case OP_INC_VAL: state.memory[state.dataIndex]++; break;
+			case OP_DEC_VAL: state.memory[state.dataIndex]--; break;
+			case OP_JMP_FWD: if (state.memory[state.dataIndex]==0) {state.programIndex = program.ops[state.programIndex].jmp;} break;
+			case OP_JMP_BCK: if (state.memory[state.dataIndex]!=0) {state.programIndex = program.ops[state.programIndex].jmp;} break;
 		}
-		programIndex++;
+		state.programIndex++;
 		
 	}
 
 	// return true if the program stayed within the safe limits,
 	// otherwise false
-	bool passed = (dataIndex < MEMORY_SIZE && executedOps < EXECUTE_LIMIT);
+	bool passed = (state.dataIndex < MEMORY_SIZE && state.executedOps < EXECUTE_LIMIT);
 	
 	programStaysWithinLimits = programStaysWithinLimits && passed;
 	return passed;
 }
 
-bool programAchievesGoal() {
+bool programAchievesGoal(programState state) {
 	
    /*------------------------------------*
 	Validation code comes here. It should
@@ -110,16 +113,18 @@ bool programAchievesGoal() {
 	goal, and return true if it does, 
 	otherwise false.
 	*------------------------------------*/
-	uint8_t m[MEMORY_SIZE]={0};
-	runProgram(m, currentProgram);
+	runProgram(currentProgram, state);
 
 	// all programs that make memory[0]='h' pass
-	if (m[0]=='h') return true;
+	if (state.memory[0]=='h') return true;
 
 	return false;
 }
 
-void generateProgram(const unsigned int d, const uint8_t edgeBreaker=OP_COUNT, const uint8_t edgeState=NOT_BEGUN) {
+void generateProgram(const unsigned int d, 
+		const uint8_t edgeBreaker=OP_COUNT, 
+		const uint8_t edgeState=NOT_BEGUN,
+		programState state={}) {
 	// stop searching longer programs when 
 	// program is at max size
 	if (d==PROGRAM_MAX_SIZE) {
@@ -274,13 +279,14 @@ void generateProgram(const unsigned int d, const uint8_t edgeBreaker=OP_COUNT, c
 		// meaning that they have an equal amount of [ and ]
 		// instructions
 		programStaysWithinLimits=true;
+		programState state2=state;
 		if (jmpFwdStack.size()==0) {
 			
 			// programAchievesGoal calls runProgram 
 			// which changes programStaysWithinLimits
 			currentProgram.length=d+1;
 			//validateProgram();
-			if (programAchievesGoal()&&programStaysWithinLimits) {
+			if (programAchievesGoal(state2)&&programStaysWithinLimits) {
 				foundPrograms.push_back(currentProgram);
 			}
 		}
@@ -288,7 +294,7 @@ void generateProgram(const unsigned int d, const uint8_t edgeBreaker=OP_COUNT, c
 		// if the program causes an infinte (or too long) loop or
 		// accesses memory outisde of bounds, discard this program
 		if (programStaysWithinLimits) {
-			generateProgram(d+1, edgeBreaker2, edgeState2);
+			generateProgram(d+1, edgeBreaker2, edgeState2, state2);
 			currentProgram.length=d+1;
 			programStaysWithinLimits=true;
 		}
