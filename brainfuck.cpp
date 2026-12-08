@@ -104,7 +104,7 @@ bool runProgram(
 	return passed;
 }
 
-bool programAchievesGoal(programState state) {
+bool programAchievesGoal(programState &state) {
 	
    /*------------------------------------*
 	Validation code comes here. It should
@@ -122,9 +122,10 @@ bool programAchievesGoal(programState state) {
 }
 
 void generateProgram(const unsigned int d, 
+		programState &state,
 		const uint8_t edgeBreaker=OP_COUNT, 
-		const uint8_t edgeState=NOT_BEGUN,
-		programState state={}) {
+		const uint8_t edgeState=NOT_BEGUN
+		) {
 	// stop searching longer programs when 
 	// program is at max size
 	if (d==PROGRAM_MAX_SIZE) {
@@ -294,7 +295,7 @@ void generateProgram(const unsigned int d,
 		// if the program causes an infinte (or too long) loop or
 		// accesses memory outisde of bounds, discard this program
 		if (programStaysWithinLimits) {
-			generateProgram(d+1, edgeBreaker2, edgeState2, state2);
+			generateProgram(d+1, state2, edgeBreaker2, edgeState2);
 			currentProgram.length=d+1;
 			programStaysWithinLimits=true;
 		}
@@ -315,8 +316,9 @@ void generateProgram(const unsigned int d,
 
 
 int main() {
+	programState s = {};
 	auto startTime = std::chrono::high_resolution_clock::now();
-	generateProgram(0);
+	generateProgram(0, s);
 	auto endTime = std::chrono::high_resolution_clock::now();
 
 	auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
