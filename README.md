@@ -40,8 +40,9 @@ I use a modified version of brainfuck for my first experiments. It has only
 ] if value at data pointer is not 0, jump backward to matching [
 ```
 
-I've so far managed to bring the base of the exponent to around 3.9 instead
-of 6 for 6 instructions.
+I've so far managed to bring the amount of programs generated and checked
+to around instead $3.9^l$ instead of $6^l$, where 6 comes from the number
+of instructions in the Brainfuck programming language.
 
 Since the language is very simple, it is easy to generate and there are many
 easy optimizations. My hope is that it will teach me some useful stuff that
