@@ -19,7 +19,7 @@
 #include <stack>
 
 
-#define PROGRAM_MAX_SIZE 14
+#define PROGRAM_MAX_SIZE 15
 #define MEMORY_SIZE 10
 #define EXECUTE_LIMIT 400
 
@@ -71,6 +71,21 @@ void printProgram(program_t &p) {
 		r+="><+-[]"[p.ops[i].opcode];
 	}
 	std::cout<<r<<std::endl;
+}
+
+void reverseOp(
+	program_t &program,
+	programState &state, 
+	uint8_t op) {
+	//std::cout<<"Reversing: "<<"><+-[]"[op]<<" "<<std::endl;
+	state.programIndex--;
+	state.executedOps--;
+	switch (op) {
+		case OP_INC_PTR: state.dataIndex--; return;
+		case OP_DEC_PTR: state.dataIndex++; return;
+		case OP_INC_VAL: state.memory[state.dataIndex]--; return;
+		case OP_DEC_VAL: state.memory[state.dataIndex]++; return;
+	}
 }
 
 bool runProgram( 
@@ -191,12 +206,19 @@ void generateProgram(const unsigned int d,
 		if (prevOp==OP_JMP_BCK && (currentProgram.ops[d-1].jmp==jmpFwdStack.top()+1)) {
 			allowedOps&=~(1<<OP_JMP_BCK);
 		}
-		// don't allow [++++] or [----], since they are equal to [+] or [-]
+		// don't allow [++++] or [----], since they either are longer,
+		// less efficient versions of [+] or [-], or they result in an
+		// infinite loop
 		if (jmpFwdStack.top()==d-2 && (prevOp|1)==(OP_INC_VAL|OP_DEC_VAL)) {
 			allowedOps&=~(1<<prevOp);
 		}
 	}
 
+	// the last instruction must end the loop or modify a value,
+	// beacuse there's no space to start a new loop, 
+	// and shifting data pointer wouldn't change the result,
+	// which would make this program equivalent to this program
+	// without its' last instruction
 	if (d==PROGRAM_MAX_SIZE-1) {
 		allowedOps&=(1<<OP_INC_VAL) | (1<<OP_DEC_VAL) | (1<<OP_JMP_BCK);
 	}
@@ -209,7 +231,6 @@ void generateProgram(const unsigned int d,
 	unsigned int edgeStates = (NOT_BEGUN<<(OP_JMP_FWD*4)) | (NOT_BEGUN<<(OP_JMP_BCK*4))
 								| (tmp<<8)
 								| tmp;
-	
 	switch(edgeState) {
 		// an edge begins with a < or > operation
 		case NOT_BEGUN:
@@ -243,19 +264,19 @@ void generateProgram(const unsigned int d,
 			edgeStates|=edgeState<<(edgeBreaker*4);
 			break;
 	}
+
+	
+	
 	
 	for (uint8_t op = 0; op < OP_COUNT; op++) {
+		programState state2=state;
 		if (((allowedOps>>op)&1)==0) continue; 
-
 		uint8_t edgeBreaker2 = edgeBreaker;
-		uint8_t edgeState2 = edgeState;
-
-		// if op is OP_JMP_FWD or OP_JMP_BCK
+		uint8_t edgeState2 = (edgeStates>>(op*4))&0xF;
 
 		if (edgeState==NOT_BEGUN && (op|1) == (OP_DEC_PTR|OP_INC_PTR)) {
 			edgeBreaker2 = op^1;
 		}
-		edgeState2=(edgeStates>>(op*4))&0xF;
 	
 		if (op==OP_JMP_BCK) {			
 			lastInJmpStack = jmpFwdStack.top();
@@ -280,7 +301,6 @@ void generateProgram(const unsigned int d,
 		// meaning that they have an equal amount of [ and ]
 		// instructions
 		programStaysWithinLimits=true;
-		programState state2=state;
 		if (jmpFwdStack.size()==0) {
 			
 			// programAchievesGoal calls runProgram 
@@ -290,6 +310,7 @@ void generateProgram(const unsigned int d,
 			if (programAchievesGoal(state2)&&programStaysWithinLimits) {
 				foundPrograms.push_back(currentProgram);
 			}
+			//reverseOp(currentProgram, state2, op);
 		}
 		
 		// if the program causes an infinte (or too long) loop or
@@ -324,7 +345,7 @@ int main() {
 	auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
 	
 	for (auto p : foundPrograms) {
-		printProgram(p);
+		//printProgram(p);
 	}
 	std::cout<<"----------------Stats----------------\n"
 		<<"Time taken: " << duration.count() << " ms\n"
