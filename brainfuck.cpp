@@ -37,7 +37,38 @@ struct programState {
 	unsigned int dataIndex = 0;
 	unsigned int executedOps = 0;
 	unsigned int programIndex = 0;
+
+	// used only for continuing the execution of the
+	// program from where it left off after previous (runnable)
+	// instruction
 	uint8_t memory[MEMORY_SIZE] = {0};
+	
+	// whether the input of the program affects the dataIndex
+	bool isDataIndexConst = true;
+
+	// whether a memory slot's value is always the same (true) or 
+	// may be different on different inputs (false)
+	bool isMemAtOffsetConst[2*MEMORY_SIZE] = {true};
+
+	// sometimes the dataIndex is set to an unknown value
+	// but things are set after that. 
+	//
+	// for example, if the data index is unknown, and after it "[+]" is ran,
+	// relativeMemory[MEMORY_SIZE]=0
+	//
+	// The size is 2*MEMORY_SIZE because dataIndex 
+	// isn't known so "at worst" it can be the last or first 
+	// meaning that MEMORY_SIZE amount of memory need to be 
+	// allocated in one direction, and since it can be either one,
+	// MEMORY_SIZE amount of memory have to be allocated to both directions.
+	uint8_t relativeMemory[2*MEMORY_SIZE] = {0};
+
+	// relativeMemoryOffset tells the difference between dataIndex and the last
+	// unknown dataIndex value
+	//
+	// for example, if the data index is unknown x, and after it ">>+" is ran,
+	// the relativeMemoryOffset=2 since dataIndex=x+2
+	unsigned int relativeMemoryOffset = 0;
 };
 
 #define OP_COUNT 6
@@ -52,6 +83,9 @@ struct programState {
 #define START_OFFSET 1
 #define MIDDLE 2
 #define END_OFFSET 3
+
+#define INPUT_COUNT 0
+#define OUTPUT_COUNT 1
 
 // used for matching [ and ] instructions
 std::stack<unsigned int> jmpFwdStack;
