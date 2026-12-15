@@ -165,7 +165,7 @@ bool programAchievesGoal(programState &state) {
 	runProgram(currentProgram, state);
 
 	// all programs that make memory[0]='h' pass
-	if (state.memory[0]=='h') return true;
+	if (state.memory[1]=='h') return true;
 
 	return false;
 }
@@ -173,7 +173,8 @@ bool programAchievesGoal(programState &state) {
 void generateProgram(const unsigned int d, 
 		programState &state,
 		const uint8_t edgeBreaker=OP_COUNT, 
-		const uint8_t edgeState=NOT_BEGUN
+		const uint8_t edgeState=NOT_BEGUN,
+		bool onlyValueModifiersSinceOpen=true
 		) {
 	// stop searching longer programs when 
 	// program is at max size
@@ -187,7 +188,6 @@ void generateProgram(const unsigned int d,
 	uint8_t prevOp = d==0?OP_COUNT+1:currentProgram.ops[d-1].opcode;
 	
 	unsigned int lastInJmpStack;
-	opsChecked+=OP_COUNT;
 	
 	unsigned int allowedOps = 0xFF;
 
@@ -243,8 +243,8 @@ void generateProgram(const unsigned int d,
 		// don't allow [++++] or [----], since they either are longer,
 		// less efficient versions of [+] or [-], or they result in an
 		// infinite loop
-		if (jmpFwdStack.top()==d-2 && (prevOp|1)==(OP_INC_VAL|OP_DEC_VAL)) {
-			allowedOps&=~(1<<prevOp);
+		if (onlyValueModifiersSinceOpen&&(jmpFwdStack.top()!=d-2)) {
+			allowedOps&=~(1<<OP_JMP_BCK);
 		}
 	}
 
@@ -303,8 +303,9 @@ void generateProgram(const unsigned int d,
 	
 	
 	for (uint8_t op = 0; op < OP_COUNT; op++) {
-		programState state2=state;
 		if (((allowedOps>>op)&1)==0) continue; 
+		programState state2=state;
+		opsChecked++;
 		uint8_t edgeBreaker2 = edgeBreaker;
 		uint8_t edgeState2 = (edgeStates>>(op*4))&0xF;
 
@@ -330,11 +331,11 @@ void generateProgram(const unsigned int d,
 
 		currentProgram.ops[d].opcode=op;
 		
+		programStaysWithinLimits=true;
 
 		// run only programs which are syntaxically correct,
 		// meaning that they have an equal amount of [ and ]
 		// instructions
-		programStaysWithinLimits=true;
 		if (jmpFwdStack.size()==0) {
 			
 			// programAchievesGoal calls runProgram 
@@ -350,7 +351,13 @@ void generateProgram(const unsigned int d,
 		// if the program causes an infinte (or too long) loop or
 		// accesses memory outisde of bounds, discard this program
 		if (programStaysWithinLimits) {
-			generateProgram(d+1, state2, edgeBreaker2, edgeState2);
+			generateProgram(
+				d+1, 
+				state2, 
+				edgeBreaker2, 
+				edgeState2, 
+				(op==OP_JMP_FWD) || (onlyValueModifiersSinceOpen && ( (op|1)==(OP_INC_VAL|OP_DEC_VAL) ) )
+			);
 			currentProgram.length=d+1;
 			programStaysWithinLimits=true;
 		}
