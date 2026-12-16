@@ -20,8 +20,8 @@
 
 
 #define PROGRAM_MAX_SIZE 15
-#define MEMORY_SIZE 10
-#define EXECUTE_LIMIT 400
+#define MEMORY_SIZE 20
+#define EXECUTE_LIMIT 1024
 
 struct instruction {
 	uint8_t opcode;
@@ -99,12 +99,16 @@ std::vector<program_t> foundPrograms;
 
 bool programStaysWithinLimits = true;
 
-void printProgram(program_t &p) {
+std::string programToText(program_t &p) {
 	std::string r="";
 	for (unsigned int i = 0; i < p.length; i++) {
 		r+="><+-[]"[p.ops[i].opcode];
 	}
-	std::cout<<r<<std::endl;
+	return r;
+}
+
+void printProgram(program_t &p) {
+	std::cout<<programToText(p)<<std::endl;
 }
 
 void reverseOp(
@@ -149,6 +153,11 @@ bool runProgram(
 	// otherwise false
 	bool passed = (state.dataIndex < MEMORY_SIZE && state.executedOps < EXECUTE_LIMIT);
 	
+	/*if (program.length==12) {
+		std::string d = programToText(program);
+		if (d.substr(0,10)=="--[----->+") std::cout<<"Mem:"<<(state.dataIndex < MEMORY_SIZE)<<" Exec: "<<(state.executedOps < EXECUTE_LIMIT)<<" "<<d<<"\n";
+	}*/
+	
 	programStaysWithinLimits = programStaysWithinLimits && passed;
 	return passed;
 }
@@ -162,6 +171,7 @@ bool programAchievesGoal(programState &state) {
 	goal, and return true if it does, 
 	otherwise false.
 	*------------------------------------*/
+	//return false;
 	runProgram(currentProgram, state);
 
 	// all programs that make memory[0]='h' pass
@@ -207,7 +217,7 @@ void generateProgram(const unsigned int d,
 	// The middle section is the only one actually doing computations, the offset sections
 	// just change the offset of the data pointer.
 	//
-	//                            state breaking/swithcing characters
+	//                            state breaking/switching characters
 	//									|				|
 	//									V				V
 	//
@@ -215,7 +225,7 @@ void generateProgram(const unsigned int d,
 	//               | start offset (-3)  |   middle (+5)  | end offset (-2) |
 	
 	// on edge end allow only edgeBreaker or jumps
-	if (edgeState==END_OFFSET) allowedOps=(1<<edgeBreaker) | ((1<<OP_JMP_BCK) | (1<<OP_JMP_FWD));
+	if (edgeState==END_OFFSET) allowedOps=(1<<edgeBreaker) | (1<<OP_JMP_BCK) | (1<<OP_JMP_FWD);
 
 	// prevent simple useless ops such as "+-", "<>" or "[]"
 	// since op codes are paired (0 and 1 represent > and <,
@@ -235,7 +245,7 @@ void generateProgram(const unsigned int d,
 	// can't close a bracket if there's none open
 	if (jmpFwdStack.size()==0) allowedOps&=~(1<<OP_JMP_BCK);
 	
-	else{ 
+	else{
 		// if the there's [[ corresponding and the last op is ], don't allow ]]
 		if (prevOp==OP_JMP_BCK && (currentProgram.ops[d-1].jmp==jmpFwdStack.top()+1)) {
 			allowedOps&=~(1<<OP_JMP_BCK);
@@ -257,7 +267,7 @@ void generateProgram(const unsigned int d,
 		allowedOps&=(1<<OP_INC_VAL) | (1<<OP_DEC_VAL) | (1<<OP_JMP_BCK);
 	}
 
-
+	
 
 	//-----------------------edge states-------------------
 	
@@ -303,7 +313,7 @@ void generateProgram(const unsigned int d,
 	
 	
 	for (uint8_t op = 0; op < OP_COUNT; op++) {
-		if (((allowedOps>>op)&1)==0) continue; 
+		if (((allowedOps>>op)&1)==0) continue; 		
 		programState state2=state;
 		opsChecked++;
 		uint8_t edgeBreaker2 = edgeBreaker;
@@ -330,8 +340,10 @@ void generateProgram(const unsigned int d,
 
 
 		currentProgram.ops[d].opcode=op;
+
 		
 		programStaysWithinLimits=true;
+		bool goalAchieved = false;
 
 		// run only programs which are syntaxically correct,
 		// meaning that they have an equal amount of [ and ]
@@ -341,8 +353,10 @@ void generateProgram(const unsigned int d,
 			// programAchievesGoal calls runProgram 
 			// which changes programStaysWithinLimits
 			currentProgram.length=d+1;
+			//printProgram(currentProgram);
 			//validateProgram();
-			if (programAchievesGoal(state2)&&programStaysWithinLimits) {
+			goalAchieved=programAchievesGoal(state2);
+			if (goalAchieved&&programStaysWithinLimits) {
 				foundPrograms.push_back(currentProgram);
 			}
 			//reverseOp(currentProgram, state2, op);
@@ -350,7 +364,7 @@ void generateProgram(const unsigned int d,
 		
 		// if the program causes an infinte (or too long) loop or
 		// accesses memory outisde of bounds, discard this program
-		if (programStaysWithinLimits) {
+		if (programStaysWithinLimits&&!goalAchieved) {
 			generateProgram(
 				d+1, 
 				state2, 
@@ -386,7 +400,7 @@ int main() {
 	auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
 	
 	for (auto p : foundPrograms) {
-		//printProgram(p);
+		printProgram(p);
 	}
 	std::cout<<"----------------Stats----------------\n"
 		<<"Time taken: " << duration.count() << " ms\n"
