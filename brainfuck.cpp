@@ -142,8 +142,16 @@ bool runProgram(
 			case OP_DEC_PTR: state.dataIndex--; break;
 			case OP_INC_VAL: state.memory[state.dataIndex]++; break;
 			case OP_DEC_VAL: state.memory[state.dataIndex]--; break;
-			case OP_JMP_FWD: if (state.memory[state.dataIndex]==0) {state.programIndex = program.ops[state.programIndex].jmp;} break;
-			case OP_JMP_BCK: if (state.memory[state.dataIndex]!=0) {state.programIndex = program.ops[state.programIndex].jmp;} break;
+			case OP_JMP_FWD: 
+				if (state.memory[state.dataIndex]==0) {
+					state.programIndex = program.ops[state.programIndex].jmp;
+				} 
+				break;
+			case OP_JMP_BCK: 
+				if (state.memory[state.dataIndex]!=0) {
+					state.programIndex = program.ops[state.programIndex].jmp;
+				} 
+				break;
 		}
 		state.programIndex++;
 		
@@ -370,7 +378,7 @@ void generateProgram(const unsigned int d,
 				state2, 
 				edgeBreaker2, 
 				edgeState2, 
-				(op==OP_JMP_FWD) || (onlyValueModifiersSinceOpen && ( (op|1)==(OP_INC_VAL|OP_DEC_VAL) ) )
+				(op|1)==(OP_JMP_FWD|OP_JMP_BCK) || (onlyValueModifiersSinceOpen && ( (op|1)==(OP_INC_VAL|OP_DEC_VAL) ) )
 			);
 			currentProgram.length=d+1;
 			programStaysWithinLimits=true;
