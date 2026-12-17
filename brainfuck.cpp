@@ -39,6 +39,11 @@
 #define INPUT_COUNT 0
 #define OUTPUT_COUNT 1
 
+#define CONSTANT 0
+#define NON_ZERO 0
+#define UNKNOWN 0
+
+
 
 struct instruction {
 	uint8_t opcode;
@@ -55,10 +60,13 @@ struct programState {
 	unsigned int executedOps = 0;
 	unsigned int programIndex = 0;
 
+	bool inputUsed = false;
+
 	// used only for continuing the execution of the
 	// program from where it left off after previous (runnable)
 	// instruction
 	uint8_t memory[MEMORY_SIZE] = {0};
+	uint8_t memStates[MEMORY_SIZE] = {CONSTANT};
 	
 	// whether the input of the program affects the dataIndex
 	bool isDataIndexConst = true;
@@ -145,11 +153,13 @@ bool runProgram(
 			case OP_INC_VAL: state.memory[state.dataIndex]++; break;
 			case OP_DEC_VAL: state.memory[state.dataIndex]--; break;
 			case OP_JMP_FWD: 
+				if (!state.inputUsed && state.dataIndex<INPUT_COUNT) state.inputUsed=true;
 				if (state.memory[state.dataIndex]==0) {
 					state.programIndex = program.ops[state.programIndex].jmp;
 				} 
 				break;
-			case OP_JMP_BCK: 
+			case OP_JMP_BCK:
+				if (!state.inputUsed && state.dataIndex<INPUT_COUNT) state.inputUsed=true;
 				if (state.memory[state.dataIndex]!=0) {
 					state.programIndex = program.ops[state.programIndex].jmp;
 				} 
@@ -193,6 +203,7 @@ bool programAchievesGoal(programState &state) {
 unsigned int calcAllowedOps(
 	const uint8_t prevOp,
 	unsigned int d,
+	programState &state,
 	const uint8_t edgeBreaker, 
 	const uint8_t edgeState,
 	const bool ptrNotMovedAfterJmp
@@ -221,8 +232,16 @@ unsigned int calcAllowedOps(
 		if (PROGRAM_MAX_SIZE - d <= jmpFwdStack.size()) {
 			allowedOps&=(1<<OP_JMP_BCK);
 		}
+
+		// if everything so far is deterministic and the value
+		// in current memory slot is 0, then there's no way a
+		// loop started here would ever activate
+		if (!state.inputUsed && state.memory[state.dataIndex]==0) {
+			allowedOps&=~(1<<OP_JMP_BCK);
+		}
+		
 		// if the there's [[ corresponding and the last op is ], don't allow ]]
-		if (prevOp==OP_JMP_BCK && (currentProgram.ops[d-1].jmp==jmpFwdStack.top()+1)) {
+		else if (prevOp==OP_JMP_BCK && (currentProgram.ops[d-1].jmp==jmpFwdStack.top()+1)) {
 			allowedOps&=~(1<<OP_JMP_BCK);
 		}
 		// don't allow [++++] or [----], since they either are longer,
@@ -326,7 +345,7 @@ void generateProgram(
 	// stop searching longer programs when 
 	// program is at max size
 	if (d==PROGRAM_MAX_SIZE) {
-		//printProgram(currentProgram);
+		printProgram(currentProgram);
 		return;
 	}
 	currentProgram.length=d+1;
@@ -339,6 +358,7 @@ void generateProgram(
 	unsigned int allowedOps = calcAllowedOps(
 								prevOp,
 								d,
+								state,
 								edgeBreaker, 
 								edgeState, 
 								ptrNotMovedAfterJmp
@@ -397,6 +417,7 @@ void generateProgram(
 			// programAchievesGoal calls runProgram 
 			// which changes programStaysWithinLimits
 			goalAchieved=programAchievesGoal(state2);
+			
 			if (goalAchieved&&programStaysWithinLimits) {
 				foundPrograms.push_back(currentProgram);
 			}
