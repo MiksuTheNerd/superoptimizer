@@ -244,13 +244,18 @@ unsigned int calcAllowedOps(
 		else if (prevOp==OP_JMP_BCK && (currentProgram.ops[d-1].jmp==jmpFwdStack.top()+1)) {
 			allowedOps&=~(1<<OP_JMP_BCK);
 		}
+		
 		// don't allow [++++] or [----], since they either are longer,
 		// less efficient versions of [+] or [-], or they result in an
-		// infinite loop
+		// infinite loop.
 		// also don't allow loops ending with something like ]++] which
 		// cause infinite loops, since after ] value is always 0, after ++ it's 2
-		// so at the second ] it can never be 0 and thus it always jumps back
-		else if (ptrNotMovedAfterJmp&&(jmpFwdStack.top()!=d-2)) {
+		// so at the second ] it can never be 0 and thus it always jumps back.
+		// also prevent "+" or "-" ops before zeroing loops "[+]" or "[-]"
+		else if (
+			ptrNotMovedAfterJmp &&
+			((jmpFwdStack.top()!=d-2) && (d>2) && (currentProgram.ops[d-3].opcode|1)!=(OP_INC_VAL|OP_DEC_VAL))
+		) {
 			allowedOps&=~(1<<OP_JMP_BCK);
 		}
 	}
