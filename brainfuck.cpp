@@ -23,6 +23,23 @@
 #define MEMORY_SIZE 20
 #define EXECUTE_LIMIT 1024
 
+#define OP_COUNT 6
+#define OP_INC_PTR 0
+#define OP_DEC_PTR 1
+#define OP_INC_VAL 2
+#define OP_DEC_VAL 3
+#define OP_JMP_FWD 4
+#define OP_JMP_BCK 5
+
+#define NOT_BEGUN 0
+#define START_OFFSET 1
+#define MIDDLE 2
+#define END_OFFSET 3
+
+#define INPUT_COUNT 0
+#define OUTPUT_COUNT 1
+
+
 struct instruction {
 	uint8_t opcode;
 	uint8_t jmp;
@@ -71,21 +88,6 @@ struct programState {
 	unsigned int relativeMemoryOffset = 0;
 };
 
-#define OP_COUNT 6
-#define OP_INC_PTR 0
-#define OP_DEC_PTR 1
-#define OP_INC_VAL 2
-#define OP_DEC_VAL 3
-#define OP_JMP_FWD 4
-#define OP_JMP_BCK 5
-
-#define NOT_BEGUN 0
-#define START_OFFSET 1
-#define MIDDLE 2
-#define END_OFFSET 3
-
-#define INPUT_COUNT 0
-#define OUTPUT_COUNT 1
 
 // used for matching [ and ] instructions
 std::stack<unsigned int> jmpFwdStack;
@@ -188,52 +190,17 @@ bool programAchievesGoal(programState &state) {
 	return false;
 }
 
-void generateProgram(const unsigned int d, 
-		programState &state,
-		const uint8_t edgeBreaker=OP_COUNT, 
-		const uint8_t edgeState=NOT_BEGUN,
-		bool onlyValueModifiersSinceOpen=true
-		) {
-	// stop searching longer programs when 
-	// program is at max size
-	if (d==PROGRAM_MAX_SIZE) {
-		//printProgram(currentProgram);
-		return;
-	}
-	currentProgram.length=d+1;
-
-
-	uint8_t prevOp = d==0?OP_COUNT+1:currentProgram.ops[d-1].opcode;
-	
-	unsigned int lastInJmpStack;
-	
+unsigned int calcAllowedOps(
+	const uint8_t prevOp,
+	unsigned int d,
+	const uint8_t edgeBreaker, 
+	const uint8_t edgeState,
+	const bool ptrNotMovedAfterJmp
+) {
 	unsigned int allowedOps = 0xFF;
-
-	// We know that programs >>+>>+<<<< and >>>>+<<+<< function the same,
-	// they both add 1 to memory[2] and memory[4]. This can be generalized:
-	// Only allow + and - instructions between one type of < or > after each [ or ].
-	// In other words after each [ and ] instruction, the first < or > instruction
-	// determines the direction of the edge. An edge refers to a sequence of 
-	// instructions containing + and - instructions and exactly one type 
-	// of < or > instructions per section. An edge is split into 3 sections:
-	// 1. start offset: a sequence of repeating < or > instructions matching direction
-	// 2. middle: + and - instructions between < or > instructions not matching direction
-	// 3. end offset: < or > instructions matching direction
-	//
-	// The edge can be ended anytime by a [ or ] instruction
-	// 
-	// The middle section is the only one actually doing computations, the offset sections
-	// just change the offset of the data pointer.
-	//
-	//                            state breaking/switching characters
-	//									|				|
-	//									V				V
-	//
-	// for example:          <<<          +   >>+>+>--->-  <        <
-	//               | start offset (-3)  |   middle (+5)  | end offset (-2) |
 	
 	// on edge end allow only edgeBreaker or jumps
-	if (edgeState==END_OFFSET) allowedOps=(1<<edgeBreaker) | (1<<OP_JMP_BCK) | (1<<OP_JMP_FWD);
+	if (edgeState==END_OFFSET) allowedOps=(1<<edgeBreaker) | ((1<<OP_JMP_BCK) | (1<<OP_JMP_FWD));
 
 	// prevent simple useless ops such as "+-", "<>" or "[]"
 	// since op codes are paired (0 and 1 represent > and <,
@@ -242,18 +209,18 @@ void generateProgram(const unsigned int d,
 	// and if they only differ by the last bit, they are a pair.
 	allowedOps&=~(1<<(prevOp^1));
 
-	// if there's more [ instructions to match than it is possible
-	// to match with ] instructions in the remaining space,
-	// the program can never reach a valid state, so the generation
-	// shouldn't be continued
-	if (PROGRAM_MAX_SIZE - d <= jmpFwdStack.size()) {
-		allowedOps&=(1<<OP_JMP_BCK);
-	}
 
 	// can't close a bracket if there's none open
 	if (jmpFwdStack.size()==0) allowedOps&=~(1<<OP_JMP_BCK);
 	
 	else{
+		// if there's more [ instructions to match than it is possible
+		// to match with ] instructions in the remaining space,
+		// the program can never reach a valid state, so the generation
+		// shouldn't be continued
+		if (PROGRAM_MAX_SIZE - d <= jmpFwdStack.size()) {
+			allowedOps&=(1<<OP_JMP_BCK);
+		}
 		// if the there's [[ corresponding and the last op is ], don't allow ]]
 		if (prevOp==OP_JMP_BCK && (currentProgram.ops[d-1].jmp==jmpFwdStack.top()+1)) {
 			allowedOps&=~(1<<OP_JMP_BCK);
@@ -261,7 +228,10 @@ void generateProgram(const unsigned int d,
 		// don't allow [++++] or [----], since they either are longer,
 		// less efficient versions of [+] or [-], or they result in an
 		// infinite loop
-		if (onlyValueModifiersSinceOpen&&(jmpFwdStack.top()!=d-2)) {
+		// also don't allow loops ending with something like ]++] which
+		// cause infinite loops, since after ] value is always 0, after ++ it's 2
+		// so at the second ] it can never be 0 and thus it always jumps back
+		else if (ptrNotMovedAfterJmp&&(jmpFwdStack.top()!=d-2)) {
 			allowedOps&=~(1<<OP_JMP_BCK);
 		}
 	}
@@ -274,10 +244,37 @@ void generateProgram(const unsigned int d,
 	if (d==PROGRAM_MAX_SIZE-1) {
 		allowedOps&=(1<<OP_INC_VAL) | (1<<OP_DEC_VAL) | (1<<OP_JMP_BCK);
 	}
+	return allowedOps;
+}
 
-	
-
-	//-----------------------edge states-------------------
+unsigned int updateEdgeStates(
+	const uint8_t edgeState,
+	const uint8_t edgeBreaker
+) {
+	// We know that programs >>+>>+<<<< and >>>>+<<+<< function the same,
+	// they both add 1 to memory[2] and memory[4]. This can be generalized:
+	// Only allow + and - instructions between one type of < or > after each [ or ].
+	// In other words after each [ and ] instruction, the first < or > instruction
+	// determines the direction of the edge. An edge refers to a sequence of 
+	// instructions containing + and - instructions and exactly one type 
+	// of < or > instructions per section. 
+	//
+	// An edge is split into 3 sections:
+	// 	1. start offset: a sequence of repeating < or > instructions matching direction
+	// 	2. middle: + and - instructions between < or > instructions not matching direction
+	// 	3. end offset: < or > instructions matching direction
+	//
+	// The edge can be ended anytime by a [ or ] instruction
+	// 
+	// The middle section is the only one actually doing computations, the offset sections
+	// just change the offset of the data pointer.
+	//
+	//                            state breaking/switching characters
+	//									|				|
+	//									V				V
+	//
+	// for example:          <<<          +   >>+>+>--->-  <        <
+	//               | start offset (-3)  |   middle (+5)  | end offset (-2) |
 	
 	unsigned int tmp = (edgeState << 4) | edgeState;
 	unsigned int edgeStates = (NOT_BEGUN<<(OP_JMP_FWD*4)) | (NOT_BEGUN<<(OP_JMP_BCK*4))
@@ -316,8 +313,43 @@ void generateProgram(const unsigned int d,
 			edgeStates|=edgeState<<(edgeBreaker*4);
 			break;
 	}
+	return edgeStates;
+}
 
+void generateProgram(
+	const unsigned int d, 
+		programState &state,
+		const uint8_t edgeBreaker=OP_COUNT, 
+		const uint8_t edgeState=NOT_BEGUN,
+		bool ptrNotMovedAfterJmp=true
+		) {
+	// stop searching longer programs when 
+	// program is at max size
+	if (d==PROGRAM_MAX_SIZE) {
+		//printProgram(currentProgram);
+		return;
+	}
+	currentProgram.length=d+1;
+
+
+	uint8_t prevOp = d==0?OP_COUNT+1:currentProgram.ops[d-1].opcode;
 	
+	unsigned int lastInJmpStack;
+	
+	unsigned int allowedOps = calcAllowedOps(
+								prevOp,
+								d,
+								edgeBreaker, 
+								edgeState, 
+								ptrNotMovedAfterJmp
+							);
+
+	unsigned int edgeStates = updateEdgeStates(edgeState, edgeBreaker);
+	
+
+	//--------update ptrNotMovedAfterJmp---------
+	unsigned int pNMAJs=(1<<OP_JMP_BCK)|(1<<OP_JMP_FWD);
+	if (ptrNotMovedAfterJmp) pNMAJs|=(1<<OP_INC_VAL)|(1<<OP_DEC_VAL);
 	
 	
 	for (uint8_t op = 0; op < OP_COUNT; op++) {
@@ -326,22 +358,25 @@ void generateProgram(const unsigned int d,
 		opsChecked++;
 		uint8_t edgeBreaker2 = edgeBreaker;
 		uint8_t edgeState2 = (edgeStates>>(op*4))&0xF;
+		bool pNMAJ2=(pNMAJs>>op)&1;
 
-		if (edgeState==NOT_BEGUN && (op|1) == (OP_DEC_PTR|OP_INC_PTR)) {
-			edgeBreaker2 = op^1;
-		}
-	
-		if (op==OP_JMP_BCK) {			
-			lastInJmpStack = jmpFwdStack.top();
-			
-			// find the matching [ and set it's jmp to this ]
-			currentProgram.ops[d].jmp=lastInJmpStack; 
-			jmpFwdStack.pop();
-			
-			currentProgram.ops[currentProgram.ops[d].jmp].jmp = d;
-
-		}else if (op==OP_JMP_FWD) {
-			jmpFwdStack.push(d);
+		
+		if (op<OP_JMP_FWD) {
+			if (edgeState==NOT_BEGUN && op<=OP_DEC_PTR) {
+				edgeBreaker2 = op^1;
+			}
+		}else{
+			if (op==OP_JMP_FWD) {		
+				jmpFwdStack.push(d);
+			}else {
+				lastInJmpStack = jmpFwdStack.top();
+				
+				// find the matching [ and set it's jmp to this ]
+				currentProgram.ops[d].jmp=lastInJmpStack; 
+				jmpFwdStack.pop();
+				
+				currentProgram.ops[currentProgram.ops[d].jmp].jmp = d;
+			}
 		}
 		
 
@@ -358,11 +393,9 @@ void generateProgram(const unsigned int d,
 		// instructions
 		if (jmpFwdStack.size()==0) {
 			
+			currentProgram.length=d+1;
 			// programAchievesGoal calls runProgram 
 			// which changes programStaysWithinLimits
-			currentProgram.length=d+1;
-			//printProgram(currentProgram);
-			//validateProgram();
 			goalAchieved=programAchievesGoal(state2);
 			if (goalAchieved&&programStaysWithinLimits) {
 				foundPrograms.push_back(currentProgram);
@@ -378,7 +411,7 @@ void generateProgram(const unsigned int d,
 				state2, 
 				edgeBreaker2, 
 				edgeState2, 
-				(op|1)==(OP_JMP_FWD|OP_JMP_BCK) || (onlyValueModifiersSinceOpen && ( (op|1)==(OP_INC_VAL|OP_DEC_VAL) ) )
+				pNMAJ2
 			);
 			currentProgram.length=d+1;
 			programStaysWithinLimits=true;
