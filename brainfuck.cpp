@@ -251,10 +251,13 @@ unsigned int calcAllowedOps(
 		// also don't allow loops ending with something like ]++] which
 		// cause infinite loops, since after ] value is always 0, after ++ it's 2
 		// so at the second ] it can never be 0 and thus it always jumps back.
-		// also prevent "+" or "-" ops before zeroing loops "[+]" or "[-]"
 		else if (
 			ptrNotMovedAfterJmp &&
-			((jmpFwdStack.top()!=d-2) && (d>2) && (currentProgram.ops[d-3].opcode|1)!=(OP_INC_VAL|OP_DEC_VAL))
+			(
+				(jmpFwdStack.top()!=d-2) 
+			// also prevent "+" or "-" ops before zeroing loops "[+]" or "[-]"
+				|| ((d>2) && (currentProgram.ops[d-3].opcode|1)==(OP_INC_VAL|OP_DEC_VAL))
+			)
 		) {
 			allowedOps&=~(1<<OP_JMP_BCK);
 		}
@@ -350,7 +353,7 @@ void generateProgram(
 	// stop searching longer programs when 
 	// program is at max size
 	if (d==PROGRAM_MAX_SIZE) {
-		printProgram(currentProgram);
+		//printProgram(currentProgram);
 		return;
 	}
 	currentProgram.length=d+1;
