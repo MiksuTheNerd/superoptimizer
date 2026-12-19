@@ -19,7 +19,7 @@
 #include <stack>
 
 
-#define PROGRAM_MAX_SIZE 15
+#define PROGRAM_MAX_SIZE 16
 #define MEMORY_SIZE 20
 #define EXECUTE_LIMIT 1024
 
@@ -48,6 +48,7 @@
 struct instruction {
 	uint8_t opcode;
 	uint8_t jmp;
+	unsigned int iters;
 };
 
 struct program_t {
@@ -161,8 +162,15 @@ bool runProgram(
 			case OP_JMP_BCK:
 				if (!state.inputUsed && state.dataIndex<INPUT_COUNT) state.inputUsed=true;
 				if (state.memory[state.dataIndex]!=0) {
+					program.ops[state.programIndex].iters++;
 					state.programIndex = program.ops[state.programIndex].jmp;
-				} 
+				}
+				// if the program has a loop which is activated exactly once,
+				// fail the program (NOTE: currently this only checks unnested loops)
+				else if (!state.inputUsed && jmpFwdStack.size()==0 && program.ops[state.programIndex].iters==0) {
+					programStaysWithinLimits=false;
+					return false;
+				}
 				break;
 		}
 		state.programIndex++;
@@ -401,6 +409,7 @@ void generateProgram(
 				
 				// find the matching [ and set it's jmp to this ]
 				currentProgram.ops[d].jmp=lastInJmpStack; 
+				currentProgram.ops[d].iters=0;
 				jmpFwdStack.pop();
 				
 				currentProgram.ops[currentProgram.ops[d].jmp].jmp = d;
